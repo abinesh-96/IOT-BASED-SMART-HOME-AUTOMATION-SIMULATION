@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Home Control Panel</title>
+<style>
+  body { font-family: sans-serif; background: #eef2f7; margin: 0; padding: 16px; }
+  main { max-width: 420px; margin: auto; }
+  .card { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 10px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  button { padding: 8px 16px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
+  button:disabled { background: #aaa; cursor: default; }
+  input { flex: 1; min-width: 0; padding: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h2>🏠 Smart Home Control Panel</h2>
+  <div class="card row">
+    <input id="prefix" placeholder="Your TOPIC_PREFIX">
+    <button id="connect">Connect</button>
+  </div>
+  <div class="card row">
+    <span>💡 Light: <b id="light">--</b></span>
+    <span><button data-d="light" data-v="ON" disabled>ON</button>
+          <button data-d="light" data-v="OFF" disabled>OFF</button></span>
+  </div>
+  <div class="card row">
+    <span>🌀 Fan: <b id="fan">--</b></span>
+    <span><button data-d="fan" data-v="ON" disabled>ON</button>
+          <button data-d="fan" data-v="OFF" disabled>OFF</button></span>
+  </div>
+  <div class="card">📶 WiFi: <b id="wifi">--</b></div>
+  <div class="card">⚡ Device: <b id="device">--</b></div>
+</main>
+<script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const buttons = document.querySelectorAll('[data-d]');
+  let client, prefix;
+
+  function setOnline(online) {
+    $('device').textContent = online ? 'Online' : 'Offline';
+    $('wifi').textContent = online ? 'Connected' : 'Disconnected';
+    buttons.forEach(b => b.disabled = !online);
+  }
+
+  $('connect').onclick = () => {
+    prefix = $('prefix').value.trim();
+    if (!prefix) return;
+    if (client) client.end(true);
+    setOnline(false);
+    $('light').textContent = $('fan').textContent = '--';
+
+    client = mqtt.connect('wss://broker.hivemq.com:8884/mqtt');
+    client.on('connect', () => client.subscribe([
+      prefix + '/status', prefix + '/light/state', prefix + '/fan/state']));
+    client.on('message', (topic, message) => {
+      const value = message.toString();
+      const name = topic.slice(prefix.length + 1);
+      if (name === 'status') setOnline(value === 'online');
+      if (name === 'light/state') $('light').textContent = value;
+      if (name === 'fan/state') $('fan').textContent = value;
+    });
+    client.on('close', () => setOnline(false));
+  };
+
+  buttons.forEach(b => b.onclick = () =>
+    client.publish(prefix + '/' + b.dataset.d + '/set', b.dataset.v));
+</script>
+</body>
+</html>
